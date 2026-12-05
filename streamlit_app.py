@@ -1,7 +1,7 @@
 import streamlit as st
 from fpdf import FPDF
 from pypdf import PdfReader
-import io
+import textwrap
 
 st.set_page_config(page_title="Legal Draft Generator - PRO", layout="wide")
 st.title("⚖️ Legal Draft Generator - PRO")
@@ -19,11 +19,15 @@ def create_pdf(text):
         line = safe(line)
         if line.strip() == "":
             pdf.ln(4)
-        else:
-            pdf.multi_cell(0, 7, line)
+            continue
+        # Lambi line ko 90 character ke tukdo me todo
+        wrapped = textwrap.wrap(line, width=90, break_long_words=True, break_on_hyphens=True)
+        if not wrapped:
+            pdf.ln(4)
+        for w in wrapped:
+            pdf.multi_cell(0, 7, w)
     return bytes(pdf.output())
 
-# Sidebar
 st.sidebar.header("📄 Reference PDF (Optional)")
 uploaded_pdf = st.sidebar.file_uploader("Purana Draft / Format Upload Karo", type=["pdf"])
 ref_text = ""
@@ -41,13 +45,9 @@ if uploaded_pdf is not None:
         st.sidebar.error(f"PDF Error: {e}")
 
 st.sidebar.header("⚙️ Settings")
-agreement_type = st.sidebar.selectbox("Agreement Type", [
-    "Rent Agreement", "Sale Deed", "Partnership Deed", "Loan Agreement",
-    "Employment Agreement", "NDA - Non Disclosure", "Service Agreement", "Will / Vasiyat"
-])
+agreement_type = st.sidebar.selectbox("Agreement Type", ["Rent Agreement", "Sale Deed", "Partnership Deed", "Loan Agreement", "Employment Agreement", "NDA - Non Disclosure", "Service Agreement", "Will / Vasiyat"])
 language = st.sidebar.selectbox("Language", ["English", "Hindi + English Mix", "Hinglish"])
 
-# Main Form
 st.header("📝 Party Details")
 col1, col2 = st.columns(2)
 with col1:
@@ -103,7 +103,7 @@ This agreement shall be valid for {duration} starting from {start_date}.
 5. REFERENCE FORMAT NOTE:
 """
         if ref_text:
-            draft += f"Draft has been prepared keeping in mind the reference format provided. Reference excerpt: {ref_text[:800]}\n\n"
+            draft += f"Draft has been prepared keeping in mind the reference format provided.\n\n"
         else:
             draft += "Standard Indian legal format followed.\n\n"
         draft += """6. GENERAL CLAUSES:
@@ -113,10 +113,12 @@ c) This agreement can be amended only in writing with mutual consent.
 
 IN WITNESS WHEREOF, both parties have signed this agreement.
 
-FIRST PARTY: _________________    SECOND PARTY: _________________
-Name: """ + party1 + "              Name: " + party2 + """
+FIRST PARTY: _________________
+SECOND PARTY: _________________
+Name: """ + party1 + " / " + party2 + """
 
-WITNESS 1: _________________    WITNESS 2: _________________
+WITNESS 1: _________________
+WITNESS 2: _________________
 """
         st.success("Draft Taiyaar Hai!")
         st.text_area("Your Draft", draft, height=500)
