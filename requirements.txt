@@ -1,6 +1,4 @@
 streamlit
-fpdf2
 pypdf
-anthropic
-uharfbuzz
-google-genai
+fpdf2
+google-generativeai
