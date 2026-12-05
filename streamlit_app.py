@@ -33,7 +33,16 @@ DOC_TYPES = [
     "Other (describe in extra instructions)",
 ]
 
-MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
+PROVIDERS = {
+    "Claude (Anthropic)": {
+        "models": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+        "env": "ANTHROPIC_API_KEY",
+    },
+    "Gemini (Google)": {
+        "models": ["gemini-3.5-flash"],  # check AI Studio for the latest model names
+        "env": "GEMINI_API_KEY",
+    },
+}
 
 SYSTEM_PROMPT = """You are a careful drafting assistant for an Indian advocate.
 You prepare first drafts of legal documents under Indian law.
@@ -60,15 +69,15 @@ Rules:
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
-def get_api_key(typed_key: str) -> str:
+def get_api_key(typed_key: str, env_name: str) -> str:
     if typed_key:
         return typed_key
     try:
-        if "ANTHROPIC_API_KEY" in st.secrets:
-            return st.secrets["ANTHROPIC_API_KEY"]
+        if env_name in st.secrets:
+            return st.secrets[env_name]
     except Exception:
         pass
-    return os.environ.get("ANTHROPIC_API_KEY", "")
+    return os.environ.get(env_name, "")
 
 
 def extract_reference(files, max_pages: int, max_chars: int = 25000):
@@ -127,17 +136,32 @@ Special conditions and extra instructions:
     return p
 
 
-def generate_with_ai(api_key: str, model: str, prompt: str):
-    import anthropic
+def generate_with_ai(provider: str, api_key: str, model: str, prompt: str):
+    if provider.startswith("Gemini"):
+        from google import genai
+        from google.genai import types
 
-    client = anthropic.Anthropic(api_key=api_key)
-    resp = client.messages.create(
-        model=model,
-        max_tokens=8000,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    out = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                max_output_tokens=16000,  # Gemini counts its "thinking" tokens in this limit
+            ),
+        )
+        out = (resp.text or "").strip()
+    else:
+        import anthropic
+
+        client = anthropic.Anthropic(api_key=api_key)
+        resp = client.messages.create(
+            model=model,
+            max_tokens=8000,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        out = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
     if NOTES_MARKER in out:
         draft, notes = out.split(NOTES_MARKER, 1)
         return draft.strip(), notes.strip()
@@ -281,9 +305,11 @@ with st.sidebar:
     doc_type = st.selectbox("Document type", DOC_TYPES)
     language = st.selectbox("Language", ["English", "Hindi (Devanagari)", "Hinglish (Hindi in Roman script)"])
     st.header("🤖 AI drafting")
-    typed_key = st.text_input("Anthropic API key", type="password", help="Or set ANTHROPIC_API_KEY as a secret / environment variable.")
-    model = st.selectbox("Model", MODELS)
-    api_key = get_api_key(typed_key)
+    provider = st.selectbox("AI provider", list(PROVIDERS.keys()))
+    env_name = PROVIDERS[provider]["env"]
+    typed_key = st.text_input(f"{provider} API key", type="password", help=f"Or set {env_name} as a secret / environment variable.")
+    model = st.selectbox("Model", PROVIDERS[provider]["models"])
+    api_key = get_api_key(typed_key, env_name)
     if api_key:
         st.success("AI drafting is on")
     else:
@@ -341,7 +367,7 @@ if st.button("✨ Generate draft", type="primary", use_container_width=True):
         try:
             if api_key:
                 with st.spinner("Drafting..."):
-                    draft, notes = generate_with_ai(api_key, model, build_user_prompt(data, ref_text))
+                    draft, notes = generate_with_ai(provider, api_key, model, build_user_prompt(data, ref_text))
             else:
                 draft = template_draft(data, ref_text)
             st.session_state["draft_editor"] = draft
