@@ -3,3 +3,4 @@ fpdf2
 pypdf
 anthropic
 uharfbuzz
+google-genai
