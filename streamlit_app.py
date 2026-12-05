@@ -9,7 +9,7 @@ st.title("⚖️ Legal Draft Generator - AI PRO")
 
 try:
     genai.configure(api_key=st.secrets["GEMINI_API_KEY"])
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    model = genai.GenerativeModel("gemini-2.5-flash")
     ai_on = True
 except:
     ai_on = False
