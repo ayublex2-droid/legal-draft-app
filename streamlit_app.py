@@ -1,99 +1,128 @@
 import streamlit as st
-import datetime
-from io import BytesIO
+from fpdf import FPDF
+from pypdf import PdfReader
+import io
 
-try:
-    from pypdf import PdfReader
-except:
-    from PyPDF2 import PdfReader
-
-try:
-    from fpdf import FPDF
-except:
-    FPDF = None
-
-st.set_page_config(page_title="Legal Draft Generator PRO", page_icon="⚖️")
+st.set_page_config(page_title="Legal Draft Generator - PRO", layout="wide")
 st.title("⚖️ Legal Draft Generator - PRO")
-st.write("Reference PDF upload karo, details bharo, aur PRO draft banao + PDF download karo.")
+st.markdown("India ke liye Professional Legal Drafting Tool")
 
-# 1. Agreement Type
-doc_type = st.selectbox("Agreement Type Chunein:", 
-    ["Rent Agreement", "Affidavit", "NDA - Non Disclosure Agreement", "Partnership Deed", "Sale Deed", "Loan Agreement", "Employment Agreement", "Custom - Reference PDF jaisa"])
+def safe(t):
+    return t.encode('latin-1', 'replace').decode('latin-1')
 
+def create_pdf(text):
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=11)
+    for line in text.split("\n"):
+        line = safe(line)
+        if line.strip() == "":
+            pdf.ln(4)
+        else:
+            pdf.multi_cell(0, 7, line)
+    return bytes(pdf.output())
+
+# Sidebar
+st.sidebar.header("📄 Reference PDF (Optional)")
+uploaded_pdf = st.sidebar.file_uploader("Purana Draft / Format Upload Karo", type=["pdf"])
+ref_text = ""
+if uploaded_pdf is not None:
+    try:
+        reader = PdfReader(uploaded_pdf)
+        for i, page in enumerate(reader.pages):
+            if i >= 3:
+                break
+            ref_text += (page.extract_text() or "") + "\n"
+        st.sidebar.success(f"PDF Read Ho Gaya! {len(reader.pages)} pages")
+        if ref_text:
+            st.sidebar.text_area("Reference Preview", ref_text[:1000], height=150)
+    except Exception as e:
+        st.sidebar.error(f"PDF Error: {e}")
+
+st.sidebar.header("⚙️ Settings")
+agreement_type = st.sidebar.selectbox("Agreement Type", [
+    "Rent Agreement", "Sale Deed", "Partnership Deed", "Loan Agreement",
+    "Employment Agreement", "NDA - Non Disclosure", "Service Agreement", "Will / Vasiyat"
+])
+language = st.sidebar.selectbox("Language", ["English", "Hindi + English Mix", "Hinglish"])
+
+# Main Form
+st.header("📝 Party Details")
 col1, col2 = st.columns(2)
 with col1:
-    party1 = st.text_input("Party 1 (Makan Malik / First Party)", "Ram Kumar")
-    city = st.text_input("Sheher", "Mumbai")
+    party1 = st.text_input("Party 1 - Naam (e.g. Ramesh Kumar)")
+    party1_addr = st.text_area("Party 1 - Address")
+    party1_aadhar = st.text_input("Party 1 - Aadhar / PAN")
 with col2:
-    party2 = st.text_input("Party 2 (Kirayedar / Second Party)", "Shyam Sharma")
-    amount = st.text_input("Rakam (Rs.)", "50000")
+    party2 = st.text_input("Party 2 - Naam (e.g. Suresh Sharma)")
+    party2_addr = st.text_area("Party 2 - Address")
+    party2_aadhar = st.text_input("Party 2 - Aadhar / PAN")
 
-date = st.date_input("Date", datetime.date.today())
-extra = st.text_area("Extra Details (Address, Duration, Conditions)", "Mumbai me flat, 11 mahine ke liye")
+st.header("📋 Agreement Details")
+property_details = st.text_area("Property / Subject Details", placeholder="e.g. Flat No. 101, Mumbai, 500 sq ft")
+amount = st.text_input("Amount / Rent (e.g. Rs. 15000 per month)")
+duration = st.text_input("Duration (e.g. 11 Months)")
+start_date = st.date_input("Start Date")
+extra = st.text_area("Extra Clauses / Special Conditions", placeholder="e.g. 1 month notice, No pets allowed")
 
-# 2. Reference PDF Upload
-st.divider()
-st.subheader("📄 2. Reference PDF Upload (Optional)")
-ref_file = st.file_uploader("Apna sample / purana format PDF yaha upload karo", type=["pdf"])
-ref_text = ""
-if ref_file:
-    try:
-        reader = PdfReader(ref_file)
-        for page in reader.pages[:3]:
-            ref_text += (page.extract_text() or "") + "\n"
-        st.success(f"Reference PDF padh liya! {len(reader.pages)} pages mile.")
-        with st.expander("Reference PDF ka text dekho"):
-            st.write(ref_text[:3000])
-    except Exception as e:
-        st.error(f"PDF padhne me error: {e}")
-
-# 3. Generate
-if st.button("✨ Draft Banao", type="primary"):
+if st.button("✨ Draft Banao", type="primary", use_container_width=True):
     if not party1 or not party2:
-        st.warning("Dono party ke naam bharo!")
+        st.warning("Pehle dono Party ke Naam bharo!")
     else:
-        draft = f"""
-{doc_type.upper()}
+        lang_note = "in English" if language == "English" else "in Hindi + English Mix" if language == "Hindi + English Mix" else "in Hinglish"
+        draft = f"""{agreement_type.upper()}
+This Agreement is made on {start_date} {lang_note}
 
+BETWEEN
+{party1}
+Address: {party1_addr}
+Aadhar/PAN: {party1_aadhar}
+(Hereinafter called FIRST PARTY)
 
-Yah {doc_type} aaj dinank {date.strftime('%d-%m-%Y')} ko {city} me banaya gaya.
+AND
+{party2}
+Address: {party2_addr}
+Aadhar/PAN: {party2_aadhar}
+(Hereinafter called SECOND PARTY)
 
-PARTY 1 (First Party): {party1}
-PARTY 2 (Second Party): {party2}
+WHEREAS the parties have agreed as follows:
 
-Rakam / Kiraya: Rs. {amount}/-
-Sheher: {city}
-Extra Details: {extra}
+1. SUBJECT MATTER:
+{property_details}
 
-SHARTEIN:
-1. Dono pakshon ne is {doc_type} ki sabhi sharton ko padh kar samajh liya hai.
-2. Party 1 aur Party 2 is agreement ka palan karne ke liye badhya honge.
-3. Kisi bhi vivad ki sthiti me {city} ka nyayalaya (Court) adhikar kshetra hoga.
-4. Yah agreement dono pakshon ki sahmati se banaya gaya hai.
+2. CONSIDERATION / AMOUNT:
+{amount}
 
+3. DURATION:
+This agreement shall be valid for {duration} starting from {start_date}.
+
+4. TERMS AND CONDITIONS:
+{extra}
+
+5. REFERENCE FORMAT NOTE:
 """
         if ref_text:
-            draft += f"\n--- REFERENCE PDF KE HISAB SE FORMAT / CLAUSES ---\n{ref_text[:2500]}\n\n[NOTE: Upar wale reference format ko follow karke, upar di gayi details se naya draft taiyar kiya gaya hai.]\n"
+            draft += f"Draft has been prepared keeping in mind the reference format provided. Reference excerpt: {ref_text[:800]}\n\n"
         else:
-            draft += "\n[NOTE: Reference PDF upload karne par app usi format ko follow karega.]\n"
+            draft += "Standard Indian legal format followed.\n\n"
+        draft += """6. GENERAL CLAUSES:
+a) Both parties shall abide by the laws of India.
+b) Any dispute shall be subject to jurisdiction of local courts.
+c) This agreement can be amended only in writing with mutual consent.
 
-        draft += f"\n\nHastakshar:\n\nParty 1: {party1}  ___________\n\nParty 2: {party2}  ___________\n\nGawah 1: ___________\nGawah 2: ___________\n"
+IN WITNESS WHEREOF, both parties have signed this agreement.
 
-        st.success("Draft Taiyar Hai!")
-        st.text_area("Tumhara Draft:", draft, height=400)
+FIRST PARTY: _________________    SECOND PARTY: _________________
+Name: """ + party1 + "              Name: " + party2 + """
 
-        # Download as TXT
-        st.download_button("⬇️ Draft ko .TXT me Download Karo", draft, file_name=f"{doc_type.replace(' ','_')}.txt")
-
-        # Download as PDF
-        if FPDF:
-            pdf = FPDF()
-            pdf.add_page()
-            pdf.set_font("Arial", size=12)
-            for line in draft.split("\n"):
-                safe = line.encode('latin-1', 'ignore').decode('latin-1')
-                pdf.multi_cell(0, 8, safe)
-            pdf_bytes = bytes(pdf.output())
-            st.download_button("⬇️ Draft ko PDF me Download Karo", pdf_bytes, file_name=f"{doc_type.replace(' ','_')}.pdf", mime="application/pdf")
-        else:
-            st.info("PDF download ke liye fpdf install karna hoga.")
+WITNESS 1: _________________    WITNESS 2: _________________
+"""
+        st.success("Draft Taiyaar Hai!")
+        st.text_area("Your Draft", draft, height=500)
+        st.download_button("📥 Draft TXT Download", draft, file_name="draft.txt")
+        try:
+            pdf_bytes = create_pdf(draft)
+            st.download_button("📄 Draft PDF Download", data=pdf_bytes, file_name="draft.pdf", mime="application/pdf")
+        except Exception as e:
+            st.error(f"PDF banane me error: {e}")
