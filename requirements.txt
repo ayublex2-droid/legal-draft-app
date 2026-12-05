@@ -1,3 +1,5 @@
 streamlit
-pypdf
 fpdf2
+pypdf
+anthropic
+uharfbuzz
